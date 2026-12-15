@@ -1,0 +1,884 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketch → 3D</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
+    --accent: #2f5bea; --accent-ink: #fff; --warn: #b4580a; --err: #c0262d; --ok: #1f7a46;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  header .spacer { flex: 1; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; display: grid; gap: 20px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+  section h2 { margin: 0 0 4px; font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  section h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; display: grid; place-items: center; }
+  section .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+  section.locked { opacity: .45; pointer-events: none; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: #c9c6bf; }
+  a.btn { display: inline-block; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); }
+  a.btn.primary, button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.small { padding: 4px 9px; font-size: 13px; }
+  input[type=text], input[type=password], textarea, select { font: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100%; background: #fff; color: var(--ink); }
+  textarea { resize: vertical; }
+  label.inline { display: inline-flex; align-items: center; gap: 7px; margin-right: 18px; cursor: pointer; user-select: none; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; font-weight: 550; }
+
+  #drop { border: 2px dashed #cfcbc3; border-radius: var(--radius); padding: 28px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; }
+  #drop.over { border-color: var(--accent); background: #eef2ff; color: var(--accent); }
+  #refs img { height: 80px; border-radius: 6px; border: 1px solid var(--line); }
+  #preview { max-width: 100%; max-height: 420px; border-radius: 8px; border: 1px solid var(--line); display: none; margin: 14px auto 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; padding: 6px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 4px; border-bottom: 1px solid #f0eee9; vertical-align: top; }
+  td input { padding: 5px 7px; font-size: 14px; }
+  td.x { width: 34px; text-align: center; }
+  .sub { font-weight: 600; margin: 18px 0 6px; font-size: 14px; }
+  .warnbox { background: #fff6ea; border: 1px solid #f0d5b0; color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .warnbox ul { margin: 4px 0 0; padding-left: 18px; }
+
+  .status { font-size: 13.5px; color: var(--muted); }
+  .status.err { color: var(--err); white-space: pre-wrap; }
+  .status.ok { color: var(--ok); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #cfd8ff; border-top-color: var(--accent); border-radius: 50%; animation: s .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-top: 14px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .card textarea { min-height: 170px; font-size: 13.5px; line-height: 1.45; }
+  .card .out img { max-width: 100%; border-radius: 8px; margin-top: 12px; border: 1px solid var(--line); display: block; }
+  .card .out .note { font-size: 13px; color: var(--muted); margin-top: 8px; white-space: pre-wrap; }
+
+  #drop b { font-size: 17px; color: var(--ink); }
+  #drop { padding: 40px 28px; }
+  #resultOut img { max-width: 100%; border-radius: 8px; margin-top: 12px; border: 1px solid var(--line); display: block; }
+  #resultOut .note { font-size: 13px; color: var(--muted); margin-top: 8px; white-space: pre-wrap; }
+  #refs img { height: 56px; }
+  details#more > summary { cursor: pointer; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-weight: 600; font-size: 14.5px; list-style-position: inside; }
+  details#more[open] > summary { margin-bottom: 20px; }
+  details#more > section { margin-bottom: 20px; }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; width: min(480px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.3); }
+  dialog h3 { margin: 0 0 12px; }
+  dialog .field { margin-bottom: 12px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Sketch → 3D</h1>
+    <p>Upload a hand-drawn sketch → get a photoreal render</p>
+  </div>
+  <div class="spacer"></div>
+  <span id="keyState" class="status"></span>
+  <button id="openSettings">⚙ API key & models</button>
+</header>
+
+<main>
+  <!-- Main: upload → render -->
+  <section id="main">
+    <div id="drop"><b>Upload your sketch</b><br>Click or drop a photo of the pen drawing — the render appears below</div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="row" style="margin-top:12px">
+      <span class="status">Style photos (saved, used for every sketch):</span>
+      <div id="refs" class="row"></div>
+      <button class="small" id="refBtn">+ Add</button>
+      <button class="small" id="refClear" style="display:none">Clear</button>
+      <input type="file" id="refFile" accept="image/*" multiple hidden>
+    </div>
+    <div id="autoStatus" class="status" style="margin-top:14px"></div>
+    <div id="resultOut" class="out"></div>
+    <div class="row" id="afterRow" style="display:none;margin-top:10px">
+      <button id="againBtn">↻ New render (same sketch)</button>
+      <span class="status">Each render uses one of the free daily renders.</span>
+    </div>
+  </section>
+
+  <details id="more">
+  <summary>Details & manual controls — sketch rotation, what Gemini read, style options, prompt</summary>
+
+  <!-- 1. Sketch -->
+  <section id="s1">
+    <h2><span class="n">1</span> Sketch</h2>
+    <p class="hint">The sketch is straightened automatically. If it came out wrong, rotate it here and click "Redo with this rotation".</p>
+    <img id="preview" alt="Sketch preview">
+    <div class="row" id="rotRow" style="display:none;justify-content:center;margin-top:8px">
+      <button class="small" id="rotL">↺ Rotate left</button>
+      <button class="small" id="rotR">↻ Rotate right</button>
+      <button class="small primary" id="redoBtn">Redo with this rotation</button>
+    </div>
+    <div class="field" style="margin-top:14px">
+      <label>Anything Gemini should know? (optional, used on the next run)</label>
+      <input type="text" id="userNotes" placeholder="e.g. TV wall with mandir on the right, door on the left / Ground floor of a 2BHK">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="analyzeBtn" disabled>Read the sketch only</button>
+      <span id="s1status" class="status"></span>
+    </div>
+  </section>
+
+  <!-- 2. Review -->
+  <section id="s2" class="locked">
+    <h2><span class="n">2</span> Check what Gemini read</h2>
+    <p class="hint">Handwriting gets misread sometimes. Fix any wrong numbers or names here; this table is what the prompt is built from.</p>
+    <div id="uncertain"></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>Drawing type</label><input type="text" id="f_type"></div>
+      <div class="field"><label>Units</label><input type="text" id="f_units"></div>
+      <div class="field"><label>Overall size (as drawn)</label><input type="text" id="f_overall"></div>
+      <div class="field"><label>Height / floors</label><input type="text" id="f_height"></div>
+    </div>
+    <div class="sub">Rooms or components (TV, console, panels, mandir, wardrobe, rooms…)</div>
+    <table id="roomsT"><thead><tr><th>Name</th><th>Size (as written)</th><th>Position</th><th>Notes / material</th><th></th></tr></thead><tbody></tbody></table>
+    <button class="small" data-add="rooms" style="margin-top:6px">+ Add row</button>
+    <div class="sub">Doors, windows & openings</div>
+    <table id="openT"><thead><tr><th>Type</th><th>Location</th><th>Size</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table>
+    <button class="small" data-add="openings" style="margin-top:6px">+ Add opening</button>
+    <div class="sub">Other elements (stairs, columns, balcony, shaft, etc.)</div>
+    <table id="elemT"><thead><tr><th>Element</th><th>Description</th><th></th></tr></thead><tbody></tbody></table>
+    <button class="small" data-add="elements" style="margin-top:6px">+ Add element</button>
+    <div class="field" style="margin-top:16px"><label>Other notes / annotations on the sketch</label><textarea id="f_notes" rows="2"></textarea></div>
+  </section>
+
+  <!-- 3. Prompt options -->
+  <section id="s3" class="locked">
+    <h2><span class="n">3</span> Choose views & style</h2>
+    <p class="hint">One prompt (and image) is made per view you tick.</p>
+    <div class="row">
+      <label class="inline"><input type="checkbox" class="view" value="front" checked> Front elevation (straight-on wall)</label>
+      <label class="inline"><input type="checkbox" class="view" value="isometric"> 3D isometric cutaway</label>
+      <label class="inline"><input type="checkbox" class="view" value="exterior"> Exterior render</label>
+      <label class="inline"><input type="checkbox" class="view" value="interior"> Interior room view</label>
+      <select id="interiorRoom" style="width:auto;display:none"></select>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="inline"><input type="checkbox" id="o_warm" checked> Warm luxe (oak veneer, textured stone, soft light)</label>
+      <label class="inline"><input type="checkbox" id="o_furniture" checked> Add furniture & decor</label>
+      <label class="inline"><input type="checkbox" id="o_indian" checked> Indian home style</label>
+      <label class="inline"><input type="checkbox" id="o_minimal"> Plain / minimal</label>
+      <label class="inline"><input type="checkbox" id="o_labels"> Labels & sizes on image</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span class="status">Image shape</span>
+      <select id="aspect" style="width:auto">
+        <option value="auto">Auto (by view)</option><option>1:1</option><option>3:4</option><option>4:3</option><option>9:16</option><option>16:9</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="promptBtn">Write the prompt(s)</button>
+      <span id="s3status" class="status"></span>
+    </div>
+  </section>
+
+  <!-- 4. Prompts + images -->
+  <section id="s4" class="locked">
+    <h2><span class="n">4</span> Prompt & render</h2>
+    <p class="hint">Edit the prompt if you like, then click <b>Generate render</b> — it uses the engine chosen in ⚙ (Cloudflare FLUX.2, free daily), sending your sketch and style photos as reference images. Backup route: ⬇ Download images, then "Copy prompt + open Gemini app", attach the images there and paste.</p>
+    <div id="cards"></div>
+  </section>
+  </details>
+</main>
+
+<dialog id="settings">
+  <div id="codeBox" hidden>
+    <h3>Team passcode</h3>
+    <div class="field">
+      <label>Ask the person who shared this link for the passcode</label>
+      <input type="password" id="k_code" placeholder="passcode" autocomplete="off">
+    </div>
+    <p class="status">The API keys are kept on the server; you only need the passcode.</p>
+  </div>
+  <div id="ownKeys">
+  <h3>Gemini settings</h3>
+  <div class="field">
+    <label>Gemini API key (free from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>)</label>
+    <input type="password" id="k_key" placeholder="AIza...">
+  </div>
+  <div class="field"><label>Model for reading sketch + writing prompt</label><input type="text" id="k_text"></div>
+  <div class="field"><label>Gemini model for the render (needs billing — free keys get 0 images)</label><input type="text" id="k_img"></div>
+  <h3 style="margin-top:18px">Render engine</h3>
+  <div class="field">
+    <label>Make the final image with</label>
+    <select id="k_engine">
+      <option value="cf">Cloudflare Workers AI — FLUX.2 (free daily allowance)</option>
+      <option value="gemini">Gemini API (needs billing)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Cloudflare Account ID (dash.cloudflare.com → AI → Workers AI → "Use REST API")</label>
+    <input type="text" id="k_cfacct" placeholder="32-character account ID">
+  </div>
+  <div class="field">
+    <label>Cloudflare API token ("Workers AI" template on the same page)</label>
+    <input type="password" id="k_cftoken" placeholder="token">
+  </div>
+  <p class="status">Saved only in this browser (localStorage). Gemini calls go straight to Google; Cloudflare calls go through the small local server (server.py) because browsers block them otherwise.</p>
+  </div>
+  <div class="field">
+    <label>FLUX.2 model</label>
+    <select id="k_cfmodel">
+      <option value="black-forest-labs/flux-2-klein-9b">FLUX.2 Klein 9B — best quality (~7 free images/day)</option>
+      <option value="black-forest-labs/flux-2-klein-4b">FLUX.2 Klein 4B — fast (~80 free images/day)</option>
+      <option value="black-forest-labs/flux-2-dev">FLUX.2 Dev — highest detail (~5 free images/day)</option>
+    </select>
+  </div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="closeSettings">Cancel</button>
+    <button class="primary" id="saveSettings">Save</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const DEFAULTS = { text: 'gemini-3-flash-preview', img: 'gemini-3.1-flash-image' };
+// localStorage can be blocked (private mode / sandboxed previews): fall back to memory for this visit.
+const mem = {};
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem[k] = v; } },
+};
+const cfg = {
+  get key() { return store.get('s3d_key') || ''; },
+  get text() { return store.get('s3d_text') || DEFAULTS.text; },
+  get img() { return store.get('s3d_img') || DEFAULTS.img; },
+  get engine() { return SERVER?.hosted ? 'cf' : store.get('s3d_engine') || 'cf'; },
+  get cfAcct() { return store.get('s3d_cfacct') || ''; },
+  get cfToken() { return store.get('s3d_cftoken') || ''; },
+  get cfModel() { return store.get('s3d_cfmodel') || SERVER?.cfModel || 'black-forest-labs/flux-2-klein-9b'; },
+  get code() { return store.get('s3d_code') || ''; },
+};
+// Hosted mode: the server (server.py on Render) holds the keys and asks only for a team passcode.
+let SERVER = null;
+const hosted = () => !!SERVER?.hosted;
+const hasGemini = () => hosted() ? !!cfg.code : !!cfg.key;
+const hasCf = () => hosted() ? !!cfg.code : !!(cfg.cfAcct && cfg.cfToken);
+const cfHeaders = () => hosted() ? { 'X-Access-Code': cfg.code } : { 'Authorization': 'Bearer ' + cfg.cfToken, 'X-CF-Account': cfg.cfAcct };
+// Old defaults that Google retired: drop them so the current defaults apply.
+if (store.get('s3d_text') === 'gemini-2.5-flash') store.set('s3d_text', DEFAULTS.text);
+if (store.get('s3d_img') === 'gemini-2.5-flash-image') store.set('s3d_img', DEFAULTS.img);
+let sketch = null;   // { mime, b64, url }
+
+// ---------- settings ----------
+function refreshKeyState() {
+  const ok = hasGemini();
+  $('#keyState').textContent = hosted() ? (ok ? 'Passcode saved ✓' : 'Enter the team passcode') : (ok ? 'Key saved ✓' : 'No API key yet');
+  $('#keyState').className = 'status ' + (ok ? 'ok' : 'err');
+  $('#openSettings').textContent = hosted() ? '⚙ Passcode & model' : '⚙ API key & models';
+  $('#analyzeBtn').disabled = !(sketch && ok);
+}
+$('#openSettings').onclick = () => {
+  $('#codeBox').hidden = !hosted(); $('#ownKeys').hidden = hosted();
+  $('#k_code').value = cfg.code;
+  $('#k_key').value = cfg.key; $('#k_text').value = cfg.text; $('#k_img').value = cfg.img;
+  $('#k_engine').value = cfg.engine; $('#k_cfacct').value = cfg.cfAcct; $('#k_cftoken').value = cfg.cfToken; $('#k_cfmodel').value = cfg.cfModel;
+  $('#settings').showModal();
+};
+$('#closeSettings').onclick = () => $('#settings').close();
+$('#saveSettings').onclick = () => {
+  if (hosted()) store.set('s3d_code', $('#k_code').value.trim());
+  store.set('s3d_key', $('#k_key').value.trim());
+  store.set('s3d_text', $('#k_text').value.trim() || DEFAULTS.text);
+  store.set('s3d_img', $('#k_img').value.trim() || DEFAULTS.img);
+  store.set('s3d_engine', $('#k_engine').value);
+  store.set('s3d_cfacct', $('#k_cfacct').value.trim());
+  store.set('s3d_cftoken', $('#k_cftoken').value.trim());
+  store.set('s3d_cfmodel', $('#k_cfmodel').value);
+  $('#settings').close(); refreshKeyState();
+};
+
+// ---------- upload (downscale big photos to save tokens / time) ----------
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+fileIn.onchange = () => fileIn.files[0] && loadFile(fileIn.files[0]);
+
+// Downscale an image file to a JPEG {mime, b64, url}
+function shrink(f, max) {
+  return new Promise((ok, fail) => {
+    if (!f.type.startsWith('image/')) return fail(new Error('Please choose an image file.'));
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/jpeg', 0.92);
+      ok({ mime: 'image/jpeg', b64: url.split(',')[1], url });
+    };
+    img.onerror = () => fail(new Error('Could not open that image (HEIC from iPhone? export as JPG).'));
+    img.src = URL.createObjectURL(f);
+  });
+}
+
+async function loadFile(f) {
+  try { sketch = await shrink(f, 2000); } catch (e) { return setStatus('#s1status', e.message, 'err'); }
+  $('#preview').src = sketch.url; $('#preview').style.display = 'block'; $('#rotRow').style.display = 'flex';
+  drop.innerHTML = `<b>${esc(f.name)}</b><br>Click or drop another sketch to start again`;
+  setStatus('#s1status', '');
+  refreshKeyState();
+  autoRun();
+}
+
+// Rotate the sketch 90° × times (positive = clockwise). Resolves when done.
+function rotateSketch(times) {
+  const t = ((times % 4) + 4) % 4;
+  if (!t) return Promise.resolve();
+  return new Promise(ok => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = t === 2 ? [img.width, img.height] : [img.height, img.width];
+      const x = c.getContext('2d');
+      x.translate(c.width / 2, c.height / 2); x.rotate(t * Math.PI / 2); x.drawImage(img, -img.width / 2, -img.height / 2);
+      const url = c.toDataURL('image/jpeg', 0.92);
+      sketch = { mime: 'image/jpeg', b64: url.split(',')[1], url };
+      $('#preview').src = url;
+      ok();
+    };
+    img.src = sketch.url;
+  });
+}
+$('#rotL').onclick = () => rotateSketch(-1);
+$('#rotR').onclick = () => rotateSketch(1);
+$('#redoBtn').onclick = () => autoRun({ skipOrient: true });
+
+// ---------- style reference photos (saved in the browser, reused for every sketch) ----------
+let refs = [];
+try { refs = JSON.parse(store.get('s3d_refs') || '[]').map(url => ({ mime: 'image/jpeg', b64: url.split(',')[1], url })); } catch { refs = []; }
+$('#refBtn').onclick = () => $('#refFile').click();
+$('#refFile').onchange = async () => {
+  for (const f of [...$('#refFile').files].slice(0, 4 - refs.length)) {
+    try { refs.push(await shrink(f, 1024)); } catch (e) { setStatus('#autoStatus', e.message, 'err'); }
+  }
+  $('#refFile').value = ''; drawRefs();
+};
+$('#refClear').onclick = () => { refs = []; drawRefs(); };
+function drawRefs() {
+  $('#refs').innerHTML = '';
+  refs.forEach(r => { const i = new Image(); i.src = r.url; $('#refs').append(i); });
+  $('#refClear').style.display = refs.length ? '' : 'none';
+  $('#refBtn').disabled = refs.length >= 4;
+  try { store.set('s3d_refs', JSON.stringify(refs.map(r => r.url))); } catch { /* too big for storage: keep for this visit only */ }
+}
+drawRefs();
+const refParts = () => refs.map(r => ({ inlineData: { mimeType: r.mime, data: r.b64 } }));
+// Image models often break everyday objects (e.g. a door with a handle on both edges). Spell out how they really look.
+const REALISM = ` Real-world construction rules: every door is a single leaf (unless the sketch shows a double door) with exactly ONE handle/lock set, placed near the edge away from the hinges, hinges on the opposite edge, one frame/architrave around it; drawers have one handle each, centred; cabinets and panels stand on the floor or are wall-hung with nothing floating impossibly; the TV is one flat screen mounted on the wall; nothing duplicated or mirrored. The handwritten words and numbers on the sketch (e.g. "DOOR", "TV", "Tex wall cover", 76", 9'-6") are only labels for the designer — NEVER paint, print or engrave any letters, words or numbers onto surfaces in the image.`;
+const OUTPUT_RULES = REALISM + `\n\nINPUT/OUTPUT RULES: Image 1 is a rough pen sketch photographed on a table — it may be rotated; ignore the table, the green/coloured background, the paper and the pen lines; use it only for layout and proportions. Output ONE finished, full-frame, photorealistic 2D rendered image that fills the whole canvas edge to edge. Never output a blank, solid-colour, green-screen or chroma-key image, never a copy of the sketch, never a split or collage. Any TV screen must be off (glossy black), not green.`;
+const REF_NOTE = () => refs.length ? `\nIMAGE ORDER: image 1 is the hand-drawn sketch (the ONLY source of layout and dimensions). Images 2-${refs.length + 1} are STYLE REFERENCES ONLY: copy their materials, colour palette, textures, lighting mood, decor style and photographic quality, but NEVER their layout, proportions or objects' positions. Ignore any watermark or logo text in them.` : '';
+
+// ---------- Gemini REST ----------
+async function gemini(model, parts, generationConfig = {}, timeoutMs = 120000) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res;
+  try {
+    const url = hosted() ? `/api/gemini/${encodeURIComponent(model)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    res = await fetch(url, {
+      method: 'POST', signal: ctl.signal,
+      headers: hosted() ? { 'Content-Type': 'application/json', 'X-Access-Code': cfg.code }
+                        : { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+    });
+  } catch (e) {
+    throw Object.assign(new Error(e.name === 'AbortError' ? `${model} took too long (timeout)` : 'Network error: ' + e.message), { retry: true });
+  } finally { clearTimeout(timer); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || res.statusText;
+    if (res.status === 401) throw new Error('Wrong team passcode. Click ⚙ (top right) and enter the passcode you were given.');
+    if (res.status === 400 && /API key/i.test(msg)) throw new Error((hosted() ? 'The server\'s Gemini key was rejected — tell the site owner.\n\n' : 'API key rejected. Check it in ⚙ settings.\n\n') + msg);
+    // model retired / missing / overloaded / no free quota / doesn't support this request → try next model
+    const retry = [404, 429, 500, 503].includes(res.status) || /no longer available|not supported|not found|demand|overloaded|quota/i.test(msg);
+    throw Object.assign(new Error(`${model}: ${res.status === 429 ? 'free-tier limit / no free quota (429). ' : ''}${msg}`), { retry, zeroQuota: /limit: 0\b/.test(msg) });
+  }
+  const cand = data.candidates?.[0];
+  if (!cand?.content?.parts) throw Object.assign(new Error(`${model} returned no content (` + (cand?.finishReason || data.promptFeedback?.blockReason || 'unknown') + ').'), { retry: true });
+  return cand.content.parts;
+}
+
+// Free models get retired or overloaded often: try your chosen model first, then these, and remember what worked.
+const CHAINS = {
+  text: ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'],
+  // straightening votes: Flash is accurate; Flash-Lite only if Flash's free allowance is used up
+  orient: ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+  img: ['gemini-3.1-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'],
+};
+const lastGood = {};
+async function ask(kind, parts, generationConfig, onTry = () => {}) {
+  const models = [...new Set([lastGood[kind], cfg[kind], ...CHAINS[kind]].filter(Boolean))];
+  const errors = []; let allZero = true;
+  for (const m of models) {
+    onTry(m);
+    try {
+      const out = await gemini(m, parts, generationConfig, kind === 'img' ? 150000 : 90000);
+      lastGood[kind] = m;
+      return { parts: out, model: m };
+    } catch (e) {
+      if (!e.retry) throw e;
+      if (!e.zeroQuota) allZero = false;
+      errors.push('• ' + e.message.split('\n')[0].slice(0, 220));
+    }
+  }
+  if (allZero && kind === 'img') throw new Error('Your free API key has 0 image quota ("limit: 0") — Google does not allow image generation on the free API tier, so no image can come back.\n\nFree way: in ⚙ set "Render engine" to Cloudflare FLUX.2 (free daily), or use "Copy prompt + open Gemini app".');
+  throw new Error('No Gemini model worked right now:\n' + errors.join('\n') + '\n\nIf every line says 429 / quota, the free limit is used up for now — wait a minute (or until tomorrow for daily limits).');
+}
+const imgPart = () => ({ inlineData: { mimeType: sketch.mime, data: sketch.b64 } });
+const textOf = parts => parts.filter(p => p.text && !p.thought).map(p => p.text).join('');
+
+// ---------- Step 1 → 2: read the sketch ----------
+const ANALYSIS_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    drawing_type: { type: 'STRING', description: 'one of: wall elevation (interior / furniture) / floor plan / building elevation / section / mixed' },
+    units: { type: 'STRING', description: 'units used on the drawing, e.g. feet-inches, mm, m, mixed' },
+    overall_size: { type: 'STRING', description: 'overall size as written: plan outer size, or wall width x height for an elevation' },
+    floors_and_height: { type: 'STRING', description: 'wall/ceiling height and number of floors if given, else "not given"' },
+    rooms: { type: 'ARRAY', description: 'rooms (floor plan) OR components on the wall (elevation): TV, TV console/cabinet, wall panels, cladding, mandir/pooja unit, shelves, wardrobe, etc.', items: { type: 'OBJECT', properties: {
+      name: { type: 'STRING' },
+      size: { type: 'STRING', description: 'dimensions as written, e.g. "14\' x 12\'" or "24\\" W x 48\\" H x 12\\" D"; "not given" for unknown parts' },
+      position: { type: 'STRING', description: 'where it sits and what it is next to, e.g. "right side of wall, above console, 18\\" from right edge" or "front-left, next to kitchen"' },
+      notes: { type: 'STRING', description: 'material, finish, drawers/shutters count, lighting, symbols drawn (e.g. Om), etc.' } }, required: ['name', 'size', 'position'] } },
+    openings: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      kind: { type: 'STRING', description: 'door / window / ventilator / opening / sliding door / main door' },
+      location: { type: 'STRING' }, size: { type: 'STRING' }, notes: { type: 'STRING' } }, required: ['kind', 'location'] } },
+    elements: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      element: { type: 'STRING' }, description: { type: 'STRING' } }, required: ['element', 'description'] } },
+    other_notes: { type: 'STRING', description: 'other text written on the sketch: north arrow, materials, labels' },
+    uncertainties: { type: 'ARRAY', items: { type: 'STRING' }, description: 'anything hard to read or ambiguous that the user should check' },
+  },
+  required: ['drawing_type', 'units', 'overall_size', 'floors_and_height', 'rooms', 'openings', 'elements', 'other_notes', 'uncertainties'],
+};
+
+$('#analyzeBtn').onclick = async () => {
+  const btn = $('#analyzeBtn'); btn.disabled = true;
+  try {
+    const model = await runAnalysis(t => setStatus('#s1status', '<span class="spin"></span>' + t, '', true));
+    setStatus('#s1status', `Done (${model}) — check step 2 below.`, 'ok');
+    $('#s2').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { setStatus('#s1status', e.message, 'err'); }
+  btn.disabled = false;
+};
+
+async function runAnalysis(say) {
+    const instr = `You are an expert architect and interior designer reading a HAND-DRAWN pen sketch. It is either an interior WALL ELEVATION (e.g. TV unit wall, mandir/pooja unit, wardrobe, kitchen, wall panelling) or a building drawing (floor plan, building elevation, section).
+The photo may be ROTATED (sideways or upside down) and taken at an angle. First work out the true upright orientation (for an elevation, the floor/console is at the bottom; text like "DOOR" and dimension text usually reads upright), and describe all positions (left/right/top/bottom) in that upright orientation.
+Carefully read EVERY dimension, label and annotation, including small or rotated text and dimension lines with ticks/arrows; match each dimension to the part its dimension line spans. Keep values exactly as written (12'6", 9'-6", 24", 1500 mm) and state the units.
+For a WALL ELEVATION: in "rooms", list every component on the wall — TV, TV console/floating cabinet (with number of drawers/sections), tall side panels/cladding strips, textured wall area, mandir/pooja niche (shape e.g. rounded/arched, drawer, symbols like Om), shelves, lights, etc. — with its size, its position on the wall and what it is next to, and notes on material/shape. Put doors/windows beside the wall under openings. Overall size = full wall width x height.
+For a FLOOR PLAN: in "rooms", list each room (label as written, or "Room 3 (unlabeled)") with size, position in the plan and neighbours; list every door/window under openings; stairs, columns, balconies, ducts under elements.
+Orientation clues: a TV is always wider than tall; a TV console / floating cabinet is a long, low horizontal box near the floor; tall panels and mandir/pooja niches are taller than wide; a dimension's text sits beside the dimension line it measures. A hand-drawn Om (ॐ) often looks like "30", "3o" or "ॐ" with a dot/crescent above — inside a niche it is an Om symbol, not a number.
+Interpret handwritten notes (e.g. "Tex wall cover" = textured wall covering).
+Never invent dimensions. If a value is not on the sketch write "not given". If something is hard to read, give your best reading AND add it to uncertainties.
+${$('#userNotes').value.trim() ? 'User notes about this sketch: ' + $('#userNotes').value.trim() : ''}`;
+    const { parts, model } = await ask('text', [imgPart(), { text: instr }], {
+      temperature: 0.2, responseMimeType: 'application/json', responseSchema: ANALYSIS_SCHEMA,
+    }, m => say(`Reading the sketch (${m})…`));
+    fillReview(JSON.parse(textOf(parts)));
+    unlock('#s2'); unlock('#s3');
+    return model;
+}
+
+// ---------- Review tables ----------
+const TABLES = {
+  rooms: { tb: '#roomsT tbody', cols: ['name', 'size', 'position', 'notes'] },
+  openings: { tb: '#openT tbody', cols: ['kind', 'location', 'size', 'notes'] },
+  elements: { tb: '#elemT tbody', cols: ['element', 'description'] },
+};
+function addRow(kind, obj = {}) {
+  const t = TABLES[kind], tr = document.createElement('tr');
+  t.cols.forEach(c => { const td = document.createElement('td'); const i = document.createElement('input'); i.type = 'text'; i.dataset.k = c; i.value = obj[c] || ''; td.append(i); tr.append(td); });
+  const x = document.createElement('td'); x.className = 'x';
+  const b = document.createElement('button'); b.className = 'small'; b.textContent = '✕'; b.title = 'Remove';
+  b.onclick = () => { tr.remove(); refreshInteriorRooms(); };
+  x.append(b); tr.append(x);
+  $(t.tb).append(tr);
+  if (kind === 'rooms') tr.querySelector('input').oninput = refreshInteriorRooms;
+}
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { addRow(b.dataset.add); refreshInteriorRooms(); });
+const readRows = kind => [...document.querySelectorAll(TABLES[kind].tb + ' tr')].map(tr => {
+  const o = {}; tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim()); return o;
+}).filter(o => Object.values(o).some(Boolean));
+
+function fillReview(a) {
+  $('#f_type').value = a.drawing_type || ''; $('#f_units').value = a.units || '';
+  $('#f_overall').value = a.overall_size || ''; $('#f_height').value = a.floors_and_height || '';
+  $('#f_notes').value = a.other_notes || '';
+  Object.keys(TABLES).forEach(k => { $(TABLES[k].tb).innerHTML = ''; (a[k] || []).forEach(r => addRow(k, r)); });
+  const u = (a.uncertainties || []).filter(Boolean);
+  $('#uncertain').innerHTML = u.length ? `<div class="warnbox"><b>Please double-check:</b><ul>${u.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  refreshInteriorRooms();
+  // pick a sensible default view: wall elevation → straight-on front render; plans → isometric
+  const isWall = /wall|interior|furniture/i.test(a.drawing_type || '') || (/elevation/i.test(a.drawing_type || '') && !/building/i.test(a.drawing_type || ''));
+  document.querySelectorAll('.view').forEach(v => v.checked = isWall ? v.value === 'front' : v.value === 'isometric');
+  $('#interiorRoom').style.display = 'none';
+}
+function collectReview() {
+  return {
+    drawing_type: $('#f_type').value, units: $('#f_units').value, overall_size: $('#f_overall').value,
+    floors_and_height: $('#f_height').value, rooms: readRows('rooms'), openings: readRows('openings'),
+    elements: readRows('elements'), other_notes: $('#f_notes').value,
+  };
+}
+
+// ---------- Step 3: views & style ----------
+function refreshInteriorRooms() {
+  const sel = $('#interiorRoom'), cur = sel.value;
+  const names = readRows('rooms').map(r => r.name).filter(Boolean);
+  sel.innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('') || '<option>Main room</option>';
+  if (names.includes(cur)) sel.value = cur;
+}
+const interiorBox = document.querySelector('.view[value=interior]');
+interiorBox.onchange = () => $('#interiorRoom').style.display = interiorBox.checked ? '' : 'none';
+
+const VIEW_SPECS = {
+  front: 'a PHOTOREAL FRONT ELEVATION interior photograph of the designed wall: camera square-on to the wall, centred, at about 1.2 m height, 35-50 mm lens, verticals perfectly straight, minimal perspective, the whole designed wall in frame with a little floor and ceiling edge, like a high-end interior-design portfolio photo.',
+  isometric: 'a 3D ISOMETRIC CUTAWAY ("dollhouse") view: roof and ceiling removed, walls cut at about 2/3 height, camera ~45° from above at a corner so every room is visible at once, clean architectural-visualization look.',
+  exterior: 'a PHOTOREAL EXTERIOR render: eye-level 3/4 street view of the whole building. If only a plan is given, extrude walls to the stated height (or a typical 10 ft / 3 m per floor) and add a plausible roof, and place doors/windows exactly where the plan shows them on the outer walls.',
+  interior: 'a PHOTOREAL INTERIOR render from inside the room "{ROOM}": eye-level camera (~1.5 m) in a corner, wide lens (~18-24 mm), showing the room\'s true proportions and its doors/windows on the correct walls.',
+};
+
+$('#promptBtn').onclick = async () => {
+  const btn = $('#promptBtn'); btn.disabled = true;
+  try {
+    await runPrompts(t => setStatus('#s3status', '<span class="spin"></span>' + t, '', true));
+    setStatus('#s3status', 'Prompt(s) ready — see step 4.', 'ok');
+    $('#s4').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { setStatus('#s3status', e.message, 'err'); }
+  btn.disabled = false;
+};
+
+async function runPrompts(say) {
+  const views = [...document.querySelectorAll('.view:checked')].map(v => v.value);
+  if (!views.length) throw new Error('Tick at least one view.');
+  const data = collectReview();
+  if (!data.rooms.length && !data.overall_size) throw new Error('Step 2 is empty — add at least the rooms or overall size.');
+  const room = $('#interiorRoom').value;
+  const style = [];
+  if ($('#o_warm').checked) style.push('Warm contemporary luxe palette: natural light-oak wood veneer with visible straight grain on panels and cabinetry, slim recessed brass/bronze bar handles, beige textured stone or microcement large-format tiles on feature walls, cream/greige painted walls, soft warm 2700-3000K lighting with hidden LED cove/profile lights, gentle natural daylight from the side, soft realistic shadows.');
+  if ($('#o_furniture').checked) style.push('Add tasteful styling at realistic scale: for wall units a few curated decor pieces (ceramic vase with dried branches, sculptural stone object, small stack of books, table lamp with linen shade, brass diya and idol in a mandir); for floor plans, furnish each room for its type (bed + wardrobe in bedrooms, sofa + TV unit in living, dining table, kitchen platform + cabinets, WC + basin in toilets).');
+  else style.push('Do NOT add loose furniture or decor; show only the built-in elements.');
+  if ($('#o_labels').checked) style.push('Show names and dimensions as clean, legible text labels; spell them exactly as given.');
+  else style.push('No text, labels, dimensions, watermarks or logos anywhere in the image (symbols that are part of the design, like an Om in a mandir, are fine).');
+  if ($('#o_indian').checked) style.push('Modern Indian home context: Indian residential carpentry and finishes (laminate/veneer on ply, granite or vitrified tile floor); if there is a mandir/pooja unit, make it elegant with warm backlighting, a brass idol, diya and an Om symbol.');
+  if ($('#o_minimal').checked) style.push('Plain minimal look: mostly white/neutral surfaces, simple forms, little decoration, soft even daylight.');
+  say('Writing the prompt…');
+  {
+    const instr = `You are a world-class architectural and interior-visualization prompt engineer. You write prompts for Gemini's image model, which will receive the SAME hand-drawn sketch image (attached)${refs.length ? ' and the same style reference photos' : ''} together with your prompt.
+${REF_NOTE()}${refs.length ? '\nStudy the reference photos and describe their look concretely in each prompt (exact wood tone and grain, stone/tile texture and colour, handle style, lighting colour and direction, decor, camera feel), so the render matches that style.' : ''}
+NOTE: the sketch photo may be rotated; describe everything in the upright orientation from the verified data, and tell the image model the sketch photo may be rotated.
+
+VERIFIED DATA (the user corrected this; it is the source of truth — where it differs from the sketch, the data wins):
+${JSON.stringify(data, null, 2)}
+
+STYLE REQUIREMENTS:
+- ${style.join('\n- ')}
+
+Write ONE prompt for EACH of these views:
+${views.map(v => `- "${v}": ${VIEW_SPECS[v].replace('{ROOM}', room)}`).join('\n')}
+
+Each prompt must:
+1. Open by telling the model to convert the attached hand-drawn sketch into the requested 3D view, using the sketch as the exact layout reference.
+2. Spell out the layout precisely, left to right and bottom to top: every room or wall component with its exact dimensions as written (and units), its position and what it is next to, and every door/window/opening in the right place. For a wall elevation also give each component's size as a fraction of the total wall width/height (e.g. "the mandir is 24 in wide, about one third of the 76 in wall, on the right") so proportions come out right. For the interior view describe only that room and what is visible from it.
+3. Make proportions match the dimensions exactly. For plans mention wall thickness (~9 in external, ~4.5 in internal unless stated) and ceiling height.
+4. Specify camera angle, lens, lighting (direction and colour temperature), every material/finish and colour, and render quality (photorealistic, high detail, sharp, realistic global illumination, like a professional interior photograph).
+5. Describe every door precisely: single or double leaf, which side the hinges are on, and that a single door has ONE handle on the side away from the hinges (for a door at the left edge of a wall, put the handle on its right side, nearest the room's other elements, unless the sketch shows otherwise). Same for drawers: one handle each.
+6. End with strict constraints: do not add, remove, merge or rearrange elements; keep every component where it is drawn at its drawn proportions; no hand-drawn lines, dimension lines, paper texture or sketch artifacts; no watermarks or logos.
+Write each prompt as flowing, specific instructions (180-380 words). No markdown.`;
+    const { parts } = await ask('text', [imgPart(), ...refParts(), { text: instr }], {
+      temperature: 0.6, responseMimeType: 'application/json',
+      responseSchema: { type: 'OBJECT', properties: { prompts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+        view: { type: 'STRING', enum: ['front', 'isometric', 'exterior', 'interior'] }, prompt: { type: 'STRING' } }, required: ['view', 'prompt'] } } }, required: ['prompts'] },
+    });
+    const out = JSON.parse(textOf(parts)).prompts || [];
+    if (!out.length) throw new Error('Gemini wrote no prompt — try again.');
+    renderCards(out, room);
+    unlock('#s4');
+    return out;
+  }
+}
+
+// ---------- Step 4: prompt cards + image generation ----------
+const VIEW_TITLE = { front: 'Front elevation render', isometric: '3D isometric cutaway', exterior: 'Exterior render', interior: 'Interior view' };
+function renderCards(list, room) {
+  const box = $('#cards'); box.innerHTML = '';
+  list.forEach(({ view, prompt }) => {
+    const card = document.createElement('div'); card.className = 'card'; card.dataset.view = view;
+    card.innerHTML = `<h3>${VIEW_TITLE[view] || view}${view === 'interior' ? ' — ' + esc(room) : ''}</h3>
+      <textarea></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary gen">Generate render</button>
+        <button class="copy">Copy prompt</button>
+        <button class="dl" title="For the Gemini app backup route">⬇ Download images</button>
+        <a class="btn app" href="https://gemini.google.com/app" target="_blank" rel="noopener">Copy prompt + open Gemini app</a>
+        <span class="status st"></span>
+      </div>
+      <div class="out"></div>`;
+    card.querySelector('textarea').value = prompt;
+    card.querySelector('.copy').onclick = async () => {
+      await navigator.clipboard.writeText(card.querySelector('textarea').value);
+      setStatus(card.querySelector('.st'), 'Copied.', 'ok');
+    };
+    card.querySelector('.gen').onclick = () => generateImage(card, view);
+    card.querySelector('.dl').onclick = async () => {
+      const files = [['1-sketch-upright.jpg', sketch.url], ...refs.map((r, i) => [`${i + 2}-style-reference.jpg`, r.url])];
+      for (const [name, url] of files) {
+        const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+        await new Promise(r => setTimeout(r, 400));   // browsers drop rapid back-to-back downloads
+      }
+      setStatus(card.querySelector('.st'), `Downloaded ${files.length} image(s). Now click "Copy prompt + open Gemini app".`, 'ok');
+    };
+    card.querySelector('.app').onclick = async () => {
+      // For the Gemini app the images are attached by hand, so spell out the order and the output rules.
+      const text = 'Create an image. ' + card.querySelector('textarea').value
+        + (refs.length ? `\n\nAttached: first the hand-drawn sketch (layout and dimensions only), then ${refs.length} style reference photo(s) (copy only their materials, colours, lighting and finish — not their layout; ignore watermarks).` : '\n\nAttached: the hand-drawn sketch (layout and dimensions only).')
+        + OUTPUT_RULES.replace('Image 1 is a rough pen sketch photographed on a table — it may be rotated; ignore', 'The sketch is a rough pen drawing on paper; ignore');
+      // The link itself opens Gemini (no popup blocker); here we only copy the prompt.
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      if (copied) setStatus(card.querySelector('.st'), 'Prompt copied. In Gemini: attach the downloaded images (sketch first), paste (Ctrl+V), send.', 'ok');
+      else {
+        const ta = card.querySelector('textarea'); ta.value = text; ta.focus(); ta.select();
+        setStatus(card.querySelector('.st'), 'Could not copy automatically — the prompt is selected in the box above: press Ctrl+C, then paste it in Gemini.', 'err');
+      }
+    };
+    box.append(card);
+  });
+}
+
+// True if the image is (almost) one flat colour — e.g. a blank green screen.
+function isFlat(src) {
+  return new Promise(ok => {
+    const i = new Image();
+    i.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const x = c.getContext('2d'); x.drawImage(i, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data; let s = 0, s2 = 0, n = 0;
+      for (let k = 0; k < d.length; k += 4) { const v = (d[k] + d[k + 1] + d[k + 2]) / 3; s += v; s2 += v * v; n++; }
+      ok(Math.sqrt(s2 / n - (s / n) ** 2) < 8);
+    };
+    i.onerror = () => ok(false);
+    i.src = src;
+  });
+}
+
+async function renderGemini(text, aspectRatio, onTry) {
+  const { parts, model } = await ask('img', [imgPart(), ...refParts(), { text: text + REF_NOTE() + OUTPUT_RULES }], {
+    responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio },
+  }, onTry);
+  // Thinking image models send draft images (thought: true) before the final one: take the last non-draft image.
+  const imgs = parts.filter(p => p.inlineData?.data);
+  const im = imgs.filter(p => !p.thought).pop() || imgs.pop();
+  const txt = textOf(parts).trim();
+  if (!im) throw new Error('No image came back.' + (txt ? '\nGemini said: ' + txt : ''));
+  return { src: `data:${im.inlineData.mimeType};base64,${im.inlineData.data}`, txt, model };
+}
+
+// Cloudflare Workers AI FLUX.2: multipart form with the sketch + style photos as reference images.
+const CF_SIZES = { '1:1': [1024, 1024], '3:4': [768, 1024], '4:3': [1024, 768], '9:16': [720, 1280], '16:9': [1280, 720] };
+const dataUrlToBlob = async url => (await fetch(url)).blob();
+async function renderCloudflare(text, aspectRatio, onTry) {
+  if (location.protocol === 'file:') throw new Error('Cloudflare rendering needs the local server.\nDouble-click start.bat (or run: python server.py) and use http://localhost:5178');
+  if (!hasCf()) throw new Error(hosted() ? 'Enter the team passcode in ⚙ (top right).' : 'Add your Cloudflare Account ID and API token in ⚙ settings.');
+  const [w, h] = CF_SIZES[aspectRatio] || CF_SIZES['1:1'];
+  const sketchSmall = await shrink(await dataUrlToBlob(sketch.url).then(b => new File([b], 's.jpg', { type: 'image/jpeg' })), 1024);
+  const prompt = text
+    + `\n\nReference images: image 1 is a rough pen sketch of the layout — follow its layout, positions and proportions exactly, but ignore the paper, table, pen lines and handwriting.`
+    + (refs.length ? ` Images 2-${refs.length + 1} are style references — match their materials, wood tone, stone texture, colours, lighting and photo quality, not their layout; ignore their watermarks.` : '')
+    + REALISM
+    + ` Output a single photorealistic interior photograph, full frame. No text, no labels, no watermark, TV screen off and glossy black.`;
+  const form = new FormData();
+  form.append('prompt', prompt);
+  form.append('width', String(w));
+  form.append('height', String(h));
+  form.append('input_image_0', await dataUrlToBlob(sketchSmall.url), 'sketch.jpg');
+  for (let i = 0; i < refs.length; i++) form.append(`input_image_${i + 1}`, await dataUrlToBlob(refs[i].url), `ref${i + 1}.jpg`);
+  const model = cfg.cfModel;
+  onTry(model.split('/').pop());
+  const res = await fetch('/cf/' + model, { method: 'POST', headers: cfHeaders(), body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    const msg = (data.errors || []).map(e => e.message).join('; ') || res.statusText;
+    if (res.status === 404 && !data.errors) throw new Error('Local server not found. Start it with start.bat (python server.py) and open http://localhost:5178');
+    if (/neuron|daily|limit|quota/i.test(msg) || res.status === 429) throw new Error('Cloudflare free daily allowance used up (resets 00:00 UTC = 5:30 AM IST). Switch to FLUX.2 Klein 4B in ⚙ for more images per day.\n\n' + msg);
+    if (res.status === 401 || res.status === 403 || /auth/i.test(msg)) throw new Error('Cloudflare rejected the token / account ID. Check them in ⚙ (token needs Workers AI permission).\n\n' + msg);
+    throw new Error(`Cloudflare error (${res.status}): ${msg}`);
+  }
+  const b64 = data.result?.image || data.image;
+  if (!b64) throw new Error('Cloudflare returned no image: ' + JSON.stringify(data).slice(0, 300));
+  return { src: b64.startsWith('data:') ? b64 : 'data:image/jpeg;base64,' + b64, txt: '', model };
+}
+
+// Show a render with Download + a "fix it" box that edits THIS image (keeps everything else the same).
+function addResult(out, src, view, txt = '', label = '') {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `${label ? `<div class="note">${esc(label)}</div>` : ''}<img alt="Generated ${view} render">
+    <div class="row" style="margin-top:8px"><a download="${view}-render.png">⬇ Download</a></div>
+    ${txt ? `<div class="note">${esc(txt)}</div>` : ''}
+    <div class="row" style="margin-top:8px">
+      <input type="text" class="fixText" style="flex:1;min-width:220px" placeholder='What is wrong? e.g. "remove the extra handle on the left edge of the door"'>
+      <button class="fixBtn">Fix it</button>
+    </div><div class="status fixSt"></div>`;
+  wrap.querySelector('img').src = src; wrap.querySelector('a').href = src;
+  wrap.querySelector('.fixBtn').onclick = async () => {
+    const what = wrap.querySelector('.fixText').value.trim(), fst = wrap.querySelector('.fixSt'), btn = wrap.querySelector('.fixBtn');
+    if (!what) return setStatus(fst, 'Type what should change first.', 'err');
+    btn.disabled = true;
+    setStatus(fst, '<span class="spin"></span>Fixing (10-60 s)…', '', true);
+    try {
+      const fixed = await editRender(src, what);
+      addResult(out, fixed, view, '', 'Fixed: ' + what);
+      setStatus(fst, 'Done — the fixed version is shown at the top.', 'ok');
+      out.firstChild.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { setStatus(fst, e.message, 'err'); }
+    btn.disabled = false;
+  };
+  out.prepend(wrap);   // newest on top; earlier versions kept below
+}
+
+// Edit an existing render with one instruction, keeping everything else identical.
+async function editRender(src, what) {
+  const text = `Edit this photo: ${what}. Change ONLY that. Keep everything else exactly the same — same layout, camera angle, framing, materials, colours, lighting and every other object, pixel for pixel where possible.` + REALISM;
+  const img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+  if (cfg.engine === 'cf') {
+    if (location.protocol === 'file:') throw new Error('Needs the local server: start.bat, then http://localhost:5178');
+    const form = new FormData();
+    form.append('prompt', text);
+    form.append('width', String(img.naturalWidth)); form.append('height', String(img.naturalHeight));
+    form.append('input_image_0', await dataUrlToBlob(src), 'render.png');
+    const res = await fetch('/cf/' + cfg.cfModel, { method: 'POST', headers: cfHeaders(), body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) throw new Error(`Cloudflare error (${res.status}): ` + ((data.errors || []).map(e => e.message).join('; ') || res.statusText));
+    const b64 = data.result?.image || data.image;
+    if (!b64) throw new Error('Cloudflare returned no image.');
+    return b64.startsWith('data:') ? b64 : 'data:image/jpeg;base64,' + b64;
+  }
+  const [mime, b64] = [src.slice(5, src.indexOf(';')), src.split(',')[1]];
+  const { parts } = await ask('img', [{ inlineData: { mimeType: mime, data: b64 } }, { text }], { responseModalities: ['TEXT', 'IMAGE'] }, () => {});
+  const im = parts.filter(p => p.inlineData?.data && !p.thought).pop();
+  if (!im) throw new Error('No image came back.');
+  return `data:${im.inlineData.mimeType};base64,${im.inlineData.data}`;
+}
+
+// target: optional element to show the result in (the main page); errors are then re-thrown to the caller.
+async function generateImage(card, view, target) {
+  const btn = card.querySelector('.gen'), st = card.querySelector('.st'), out = target || card.querySelector('.out');
+  btn.disabled = true;
+  setStatus(st, '<span class="spin"></span>Generating image (can take 10-40 s)…', '', true);
+  try {
+    const a = $('#aspect').value;
+    const aspectRatio = a !== 'auto' ? a : { front: '1:1', isometric: '4:3', exterior: '16:9', interior: '16:9' }[view] || '1:1';
+    let src, txt, extra = '', usedModel = '';
+    const promptText = card.querySelector('textarea').value;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      ({ src, txt, model: usedModel } = cfg.engine === 'cf'
+        ? await renderCloudflare(promptText + extra, aspectRatio, m => setStatus(st, `<span class="spin"></span>Rendering with ${m} (10-60 s)…`, '', true))
+        : await renderGemini(promptText + extra, aspectRatio, m => setStatus(st, `<span class="spin"></span>Rendering with ${m} (10-60 s)…`, '', true)));
+      if (!(await isFlat(src))) break;
+      if (attempt === 2) throw new Error('Gemini returned a blank/flat image twice. Try again, or simplify the prompt.');
+      setStatus(st, '<span class="spin"></span>Got a blank image, retrying once…', '', true);
+      extra = '\n\nIMPORTANT: your previous output was a blank single-colour image. Render the full detailed scene this time.';
+    }
+    addResult(out, src, view, txt);
+    setStatus(st, `Done (${usedModel}). Something wrong? Describe it in the box under the image and click "Fix it".`, 'ok');
+  } catch (e) { setStatus(st, e.message, 'err'); btn.disabled = false; if (target) throw e; }
+  btn.disabled = false;
+}
+
+// ---------- one-click flow: upload → straighten → read → prompt → render ----------
+// Straighten the sketch: show Gemini all 4 rotations and ask which one has readable handwriting.
+// (Asking "which way is it rotated?" gets the direction wrong; picking the readable copy is reliable.)
+// 3 votes in parallel on Flash (Flash-Lite tested less accurate; used only as fallback), majority wins.
+async function autoOrient() {
+  const small = await shrink(new File([await dataUrlToBlob(sketch.url)], 's.jpg', { type: 'image/jpeg' }), 768);
+  const rot = t => new Promise(ok => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); [c.width, c.height] = t % 2 ? [img.height, img.width] : [img.width, img.height];
+      const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(t * Math.PI / 2); x.drawImage(img, -img.width / 2, -img.height / 2);
+      ok(c.toDataURL('image/jpeg', 0.9).split(',')[1]);
+    };
+    img.src = small.url;
+  });
+  const cands = await Promise.all([0, 1, 2, 3].map(rot));
+  const q = `Images 1-4 are the SAME hand-drawn sketch photo, each rotated differently (image 1 = as photographed, 2 = turned 90° clockwise, 3 = 180°, 4 = 270° clockwise).
+In exactly ONE of them the handwriting (words like "DOOR", "TV", room names and dimension numbers) reads normally: upright, left to right.
+For EACH image, first write down the words/numbers you can actually read in it and whether they are upright, sideways or upside down. Then give the number of the upright image.`;
+  const schema = { type: 'OBJECT', properties: { notes: { type: 'STRING' }, upright_image: { type: 'STRING', enum: ['1', '2', '3', '4'] } }, required: ['notes', 'upright_image'] };
+  const parts = [...cands.map(d => ({ inlineData: { mimeType: 'image/jpeg', data: d } })), { text: q }];
+  const votes = await Promise.all([0, 1, 2].map(() =>
+    ask('orient', parts, { temperature: 0.4, responseMimeType: 'application/json', responseSchema: schema })
+      .then(r => +JSON.parse(textOf(r.parts)).upright_image - 1, () => null)));
+  const counts = [0, 0, 0, 0]; votes.forEach(v => v != null && counts[v]++);
+  const best = counts.indexOf(Math.max(...counts));
+  if (!counts[best]) return 0;          // no answer: leave as is
+  await rotateSketch(best);
+  return best * 90;
+}
+
+let running = false;
+async function autoRun({ skipOrient = false } = {}) {
+  if (running || !sketch) return;
+  const say = (t, cls) => cls ? setStatus('#autoStatus', t, cls) : setStatus('#autoStatus', '<span class="spin"></span>' + t, '', true);
+  if (!hasGemini()) { say(hosted() ? 'Enter the team passcode in ⚙ (top right), then upload again.' : 'Add your Gemini API key in ⚙ (top right), then upload again.', 'err'); $('#openSettings').click(); return; }
+  if (cfg.engine === 'cf' && !hasCf()) { say('Add your Cloudflare Account ID and token in ⚙, then upload again.', 'err'); $('#openSettings').click(); return; }
+  running = true; $('#afterRow').style.display = 'none';
+  try {
+    if (!skipOrient) { say('1/4 Straightening the sketch…'); await autoOrient(); }
+    say('2/4 Reading the sketch…'); await runAnalysis(t => say('2/4 ' + t));
+    say('3/4 Writing the prompt…'); const list = await runPrompts(t => say('3/4 ' + t));
+    say('4/4 Rendering (10-60 s)…');
+    await generateImage($('#cards .card'), list[0].view, $('#resultOut'));
+    say('Done ✓  Something wrong? Describe it in the box under the image and click "Fix it". More options in "Details" below.', 'ok');
+    $('#afterRow').style.display = 'flex';
+    $('#resultOut').firstChild?.scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { say(e.message, 'err'); }
+  running = false;
+}
+$('#againBtn').onclick = async () => {
+  if (running) return; running = true;
+  setStatus('#autoStatus', '<span class="spin"></span>Rendering again (10-60 s)…', '', true);
+  try {
+    const card = $('#cards .card');
+    await generateImage(card, card.dataset.view || 'front', $('#resultOut'));
+    setStatus('#autoStatus', 'Done ✓ — newest render on top.', 'ok');
+  } catch (e) { setStatus('#autoStatus', e.message, 'err'); }
+  running = false;
+};
+
+// ---------- helpers ----------
+function setStatus(el, msg, cls = '', html = false) {
+  el = typeof el === 'string' ? $(el) : el;
+  el.classList.remove('err', 'ok');          // keep other classes (st, fixSt…)
+  el.classList.add('status'); if (cls) el.classList.add(cls);
+  html ? (el.innerHTML = msg) : (el.textContent = msg);
+}
+const unlock = s => $(s).classList.remove('locked');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+refreshKeyState();
+// Ask the server whether it holds the keys (hosted link) or the visitor brings their own (local / file://).
+fetch('/api/config').then(r => r.ok ? r.json() : null).catch(() => null).then(c => {
+  SERVER = c; refreshKeyState();
+  if (!hasGemini()) setTimeout(() => $('#openSettings').click(), 300);
+});
+</script>
+</body>
+</html>
